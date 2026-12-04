@@ -1,7 +1,8 @@
 // KS_SERVER_v11_PGI - Personal Guarantee Insurance referrals to Keystone's insurance partner.
 //
-// Every licensee is automatically a referral source of the partner (Boreal Insurance), paid a referral fee of 20%
-// of the partner's commission on each bound policy. The partner places the policy with the carrier. This file is
+// Every licensee is automatically a referral source of the partner (Boreal Risk Management). KS_SERVER_PGI_FLAT_FEE_v1
+// (2026-12-04): no percentage of any bound policy. Where permitted, the brokerage joins PGicover's referral program and
+// PGicover pays it a flat fee per qualified referral, whether or not a policy is bound. The partner places the policy. This file is
 // the only place the partner is named in text this server sends (scripts/check-brand-strings.mjs allows it here).
 //
 // The link (partner server URL, this licensee's referral source id, API key and callback secret) is pushed by
@@ -10,7 +11,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 export const PGI_PARTNER_NAME = "Boreal Risk Management"; // the insurance brand never says "insure"
-export const PGI_REFERRAL_FEE_RATE = 0.2;
+// KS_SERVER_PGI_FLAT_FEE_v1 - the old 20% rate (PGI_REFERRAL_FEE_RATE) is gone; fees come from PGicover, not Keystone.
 
 function key(env: NodeJS.ProcessEnv = process.env): Buffer {
   const base = String(env.KS_SECRETS_KEY ?? "").trim() || String(env.JWT_SECRET ?? "").trim();

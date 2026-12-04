@@ -51,8 +51,10 @@ export const FEATURES: readonly FeatureDef[] = [
   // KS_SERVER_PLAN_FIXES - lender packages go to each lender by email or API; lenders use the portal to keep their
   // details and products current and to send you deals they can't place. They do not review files there.
   { key: "lender_portal", label: "Lender portal (lenders keep their details and products current and send you deals they can't place)", plan: "starter" },
-  // KS_SERVER_v11_PGI - every plan: PGI referrals to the insurance partner, 20% referral fee on bound policies.
-  { key: "pgi_referrals", label: "Personal Guarantee Insurance referrals (20% referral fee)", plan: "starter" },
+  // KS_SERVER_v11_PGI - every plan: PGI referrals to the insurance partner.
+  // KS_SERVER_PGI_FLAT_FEE_v1 (Todd 2026-12-04) - no 20%-per-bound-policy fee: where permitted, the brokerage joins PGicover's
+  // referral program and PGicover pays it a flat fee per qualified referral, whether or not a policy is bound.
+  { key: "pgi_referrals", label: "Personal Guarantee Insurance referrals (flat fee paid by PGicover)", plan: "starter" },
   // KS_SERVER_v20_CRM_FIELDS - custom fields on contacts, companies and applications, every plan.
   { key: "custom_fields", label: "Custom fields", plan: "starter" },
   // KS_SERVER_PLAN_FIXES - calls are recorded on every plan; playing recordings back is growth and up.
