@@ -24,6 +24,7 @@ import submitFunnelRoutes from "./client/submitFunnel.js";
 import clientIssuesRoutes from "./clientIssues.js";
 // BF_SERVER_PORTAL_ERRORS_v1
 import portalErrorsRoutes from "./portalErrors.js";
+import integrationErrorRoutes from "../integrationErrors/routes.js"; // KS_SERVER_INTEGRATION_ERRORS_v1
 import communicationsRoutes from "./communications.js";
 import companiesRoutes from "./companies.js";
 import crmRoutes from "./crm.js";
@@ -334,6 +335,7 @@ export const API_ROUTE_MOUNTS: ApiRouteMount[] = [
   { path: "/client/issues", router: clientIssuesRoutes },
   { path: "/admin", router: combinedAdminRoutes },
   { path: "/portal/errors", router: portalErrorsRoutes },
+  { path: "/integration-errors", router: integrationErrorRoutes }, // KS_SERVER_INTEGRATION_ERRORS_v1
   { path: "/communications", router: communicationsRoutes },
   { path: "/companies", router: companiesRoutes },
   { path: "/credit", router: creditRoutes },
