@@ -1,3 +1,4 @@
+import { recordIntegrationError } from "../integrationErrors/record.js"; // KS_SERVER_INTEGRATION_ERRORS_v1
 // BF_SERVER_SMS_REDIRECT_v1 - PUBLIC. Tracked-link redirect (marks click + logs
 // timeline, then 302s to the destination) and the Twilio message status callback.
 import { Router } from "express";
@@ -23,6 +24,9 @@ router.post("/status", twilioWebhookValidation, safeHandler(async (req: any, res
       await pool.query(`UPDATE sms_campaign_sends SET delivery_status = $2 WHERE message_sid = $1`, [sid, status]);
       await pool.query(`UPDATE sequence_sends SET delivery_status = $2 WHERE message_sid = $1`, [sid, status]).catch((swallowedErr: unknown) => { logWarnSwallowed(swallowedErr, "routes/smsRedirect.ts:21");});
       const errorCode = req.body?.ErrorCode ? String(req.body.ErrorCode) : null;
+      if (status === "failed" || status === "undelivered") {
+        void recordIntegrationError({ service: "twilio", kind: `sms_${status}`, message: `Text ${status}${errorCode ? ` (Twilio error ${errorCode})` : ""}`, target: req.body?.To ? String(req.body.To) : null, context: { sid, errorCode } });
+      }
       await pool.query(
         `UPDATE sms_deliveries SET status = $2, error_code = COALESCE($3, error_code), updated_at = now() WHERE message_sid = $1`,
         [sid, status, errorCode],

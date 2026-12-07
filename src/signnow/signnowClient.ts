@@ -1,3 +1,4 @@
+import { recordIntegrationError } from "../integrationErrors/record.js"; // KS_SERVER_INTEGRATION_ERRORS_v1
 // BF_SERVER_BLOCK_v201_SIGNNOW_REAL_BUILD_v1
 import { brandName } from "../licensee/brand.js"; // KS_SERVER_v4_BRANDING
 // KS_SERVER_MARKETING_ADDON - every signature request SignNow accepts is metered here, the one place invites are made:
@@ -10,6 +11,7 @@ function getApiKey(): string { const k = (process.env.SIGNNOW_API_KEY ?? "").tri
 async function signnowFetch(path: string, init: RequestInit): Promise<unknown> {
   const apiKey = getApiKey(); const headers = new Headers(init.headers); headers.set("Authorization", `Bearer ${apiKey}`); if (!headers.has("Accept")) headers.set("Accept", "application/json");
   const res = await fetch(`${baseUrl()}${path}`, { ...init, headers }); const text = await res.text(); let body: unknown; try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+  if (!res.ok) void recordIntegrationError({ service: "signnow", kind: "api_error", message: `SignNow ${init.method ?? "GET"} ${path} failed: ${res.status}`, context: { status: res.status } });
   if (!res.ok) throw new SignNowError(`SignNow ${init.method ?? "GET"} ${path} failed: ${res.status} ${(typeof body === "string" ? body : JSON.stringify(body ?? "")).slice(0, 400)}`, res.status, body); return body;
 }
 // KS_SERVER_SIGNNOW_SHARED_v1 - every brokerage signs through Keystone's one SignNow account (app@keystonecrm.online). A

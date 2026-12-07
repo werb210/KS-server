@@ -1,3 +1,4 @@
+import { recordIntegrationError } from "../../integrationErrors/record.js"; // KS_SERVER_INTEGRATION_ERRORS_v1
 import { m365AppOnly, m365SendAsMailbox, tokenEndpoint } from "../../modules/o365/m365App.js";
 import { tenantLocal } from "../../tenancy/context.js"; // KS_SHARED_HOSTING_v1
 export type GraphAttachment = { filename: string; contentType: string; content: Buffer };
@@ -81,6 +82,7 @@ async function responseError(response: Response, prefix: string): Promise<GraphS
 export async function sendViaGraph(input: GraphSendInput): Promise<GraphSendResult> {
   const result = await sendViaGraphInner(input);
   if (result.ok) await recordGraphSendOnTimeline(input);
+  else void recordIntegrationError({ service: "microsoft", kind: "send_failed", message: result.error, target: asArray(input.to).join(", "), context: { subject: input.subject, status: result.status ?? null } });
   return result;
 }
 
