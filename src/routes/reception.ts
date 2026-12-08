@@ -24,6 +24,7 @@ import { pool } from "../db.js";
 import { ringableStaffSql } from "../modules/presence/presenceService.js"; // BF_SERVER_v817_DIALER_MESSAGING
 import { config } from "../config/index.js";
 import { sharedOpenAI } from "../lib/sharedClients.js";
+import { speakWithReasons, textHash } from "../lib/speech.js"; // KS_SERVER_TTS_RETIREMENT_v1
 import { safeHandler } from "../middleware/safeHandler.js"; // BF_SERVER_v789_SAFE_HANDLERS // BF_SERVER_SNAT_REUSE_v784
 import { callerHungUp, callerLabel, dialWasNotAnswered, screenUrl, verifiedWatchCell, CELL_RING_TIMEOUT_SECONDS, SCREEN_GATHER_TIMEOUT_SECONDS } from "../voice/watchCellFallback.js";
 import { alertMissedCall } from "../services/notifications/staffAlertEvents.js";
@@ -66,32 +67,56 @@ const audioCache = new Map<string, Buffer>();
 function novaOn(): boolean { return process.env.RECEPTION_NOVA_VOICE === "true"; }
 
 async function renderNova(text: string): Promise<Buffer | null> {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    // BF_SERVER_RECEPTION_VOICE_FALLBACK_v40
-    console.warn("reception_voice_render_failed", { reason: "no_openai_api_key" });
+  // KS_SERVER_TTS_RETIREMENT_v1 - speech comes from lib/speech.ts (Azure AI Speech when set up, then OpenAI). A null
+  // here still means the caller hears Twilio's voice (BF_SERVER_RECEPTION_VOICE_FALLBACK_v40).
+  const { speech, reasons } = await speakWithReasons(text, "nova", "reception_nova");
+  if (!speech) {
+    console.warn("reception_voice_render_failed", { reason: reasons.join("; ") });
     return null;
   }
+  return speech.audio;
+}
+
+// KS_SERVER_TTS_RETIREMENT_v1 - a rendered line is kept in reception_voice_audio, keyed by phrase and a hash of its
+// words, so it survives restarts and OpenAI's Jan 6 2027 shutdown. Changing a phrase's words re-renders it.
+async function storedVoice(key: string, text: string): Promise<Buffer | null> {
   try {
-    const client = sharedOpenAI(apiKey);
-    // BF_SERVER_v817_AUDIO_MODELS - model from OPENAI_TTS_MODEL, falling back to tts-1.
-    const { ttsModel, LEGACY_TTS_MODEL, withAudioModelFallback } = await import("../lib/openaiAudioModels.js");
-    const speech = await withAudioModelFallback(ttsModel(), LEGACY_TTS_MODEL,
-      (model) => client.audio.speech.create({ model, voice: "nova", input: text }), "reception_nova");
-    return Buffer.from(await speech.arrayBuffer());
-  } catch (error) {
-    // BF_SERVER_RECEPTION_VOICE_FALLBACK_v40 - a missing entitlement, a retired model, an expired key and a network
-    // blip must not be silent.
-    console.warn("reception_voice_render_failed", { reason: error instanceof Error ? error.message : String(error) });
+    const r = await pool.query<{ audio: Buffer }>(
+      `SELECT audio FROM reception_voice_audio WHERE phrase_key = $1 AND text_hash = $2`, [key, textHash(text, "nova")]);
+    return r.rows[0]?.audio ?? null;
+  } catch (err) {
+    console.warn("reception_voice_store_read_failed", { key, reason: String((err as Error)?.message ?? err).slice(0, 200) });
     return null;
   }
+}
+
+async function keepVoice(key: string, text: string, audio: Buffer): Promise<void> {
+  await pool.query(
+    `INSERT INTO reception_voice_audio (phrase_key, text_hash, voice, audio) VALUES ($1, $2, 'nova', $3)
+     ON CONFLICT (phrase_key) DO UPDATE SET text_hash = EXCLUDED.text_hash, audio = EXCLUDED.audio, created_at = now()`,
+    [key, textHash(text, "nova"), audio],
+  ).catch((err: unknown) => {
+    console.warn("reception_voice_store_write_failed", { key, reason: String((err as Error)?.message ?? err).slice(0, 200) });
+  });
+}
+
+/** The line's audio: memory, then the kept copy, then a fresh render (which is kept). */
+async function voiceFor(key: string, text: string): Promise<Buffer | null> {
+  const cached = audioCache.get(key);
+  if (cached) return cached;
+  const stored = await storedVoice(key, text);
+  if (stored) { audioCache.set(key, stored); return stored; }
+  const rendered = await renderNova(text);
+  if (!rendered) return null;
+  audioCache.set(key, rendered);
+  await keepVoice(key, text, rendered);
+  return rendered;
 }
 
 export async function warmReceptionVoice(): Promise<void> {
   for (const [key, text] of Object.entries(PHRASES)) {
     if (audioCache.has(key)) continue;
-    const buf = await renderNova(text);
-    if (buf) audioCache.set(key, buf);
+    await voiceFor(key, text); // KS_SERVER_TTS_RETIREMENT_v1
   }
   if (novaOn()) {
     console.log("reception_voice_warm", {
@@ -309,13 +334,8 @@ router.get("/voice", safeHandler(async (req: Request, res: Response) => {
   const key = String(req.query.key || "");
   const text = PHRASES[key];
   if (!text) return res.status(404).end();
-  let buf = audioCache.get(key);
-  if (!buf) {
-    const rendered = await renderNova(text);
-    if (!rendered) return res.status(503).end();
-    audioCache.set(key, rendered);
-    buf = rendered;
-  }
+  const buf = await voiceFor(key, text); // KS_SERVER_TTS_RETIREMENT_v1
+  if (!buf) return res.status(503).end();
   res.setHeader("Content-Type", "audio/mpeg");
   res.setHeader("Cache-Control", "public, max-age=86400");
   return res.send(buf);
